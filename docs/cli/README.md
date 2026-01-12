@@ -14,50 +14,24 @@ $ amzsear 'Harry Potter Books'
 The extended amzSear usage can be seen by typing `amzsear` without any additional arguments.
 
 ```
-usage: amzsear [-h] [-p PAGE] [-i ITEM]
-               [-r {AU,BR,CA,CN,DE,ES,FR,IN,IT,JP,MX,NL,SG,UK,US}] [-d]
-               [-o {short,verbose,quiet,csv,json}]
-               query
+usage: amzsear [-h] [-a ASIN] [-p PAGE] [-s SELECT]
+               [-r {AU,AE,BR,CA,CN,DE,ES,FR,IN,IT,JP,MX,NL,SG,UK,US}] [-b]
+               [-v] [-j]
+               [query]
 ```
 
 ###### Args
 *query*: The query string to search Amazon.
 
 ###### Optional Args
-*-h, --help*: Display extended help & usage information.  
-*-p NUM, --page NUM*: The page number to be searched (defaults to 1).  
-*-i NUM, --item NUM*: The item index to be displayed (relative to the page). If no item is specified, the entire page's products will be displayed.  
-*-r STR, --region STR*: The amazon country/region to be searched (defaults to. For a list of countries to country code see the [region table](../regions.md).  
-*-d, --dont-open*: Stop the page from opening in the default browser.  
-*-o STR, --output STR*: The output type to be displayed (defaults to short). Output types are as follows:
-* *short*: A concise view of the title, price summary and rating.
-* *verbose*: The complete amzSear representation taken from the core api representation.
-* *quiet*: No output is produced.
-* *csv*: A quoted csv of all products with with all fields flattened, including the index.
-* *json*: A JSON object of all products with all fields with the product's index as the top-level key.
-
-<a name="comparison-to-version-1"></a>
-##### Comparison to Version 1
-
-###### Verbose Argument
-In the previous version of amzSear, a verbose option could be displayed by adding the `-v` argument. However this can now be done through the output argument. For example:
-```
-$ amzsear 'Harry Potter' --output verbose
-
-	OR
-
-$ amzsear 'Harry Potter' -o verbose
-```
-
-###### Quiet Argument
-Similar to the verbose argument, a quiet option could be used in the previous version of amzSear by adding the `-q` argument. However this can now be done through the output argument. For example:
-```
-$ amzsear 'Harry Potter' --output quiet
-
-	OR
-
-$ amzsear 'Harry Potter' -o quiet
-```
+*-h, --help*: Display extended help & usage information.
+*-a ASIN, --asin ASIN*: Fetch product details by ASIN instead of searching.
+*-p NUM, --page NUM*: The page number to be searched (defaults to 1).
+*-s SELECT, --select SELECT*: Select result by ASIN or numeric index (0-based position). If no selection is specified, the entire page's products will be displayed.
+*-r STR, --region STR*: The amazon country/region to be searched (defaults to US). For a list of countries to country code see the [region table](../regions.md).
+*-b, --browser*: Open the product page in the default browser.
+*-v, --verbose*: Show full product details instead of summary.
+*-j, --json*: Output in JSON format. Can be combined with -v for verbose JSON.
 
 <a name="examples"></a>
 ##### Examples
@@ -74,13 +48,13 @@ In the above example, the first page of results for the query `Harry Potter` wil
 
 ###### Example 2
 ```
-$ amzsear 'Harry Potter' -i 20
+$ amzsear 'Harry Potter' -s 0
 
 	OR
 
-$ amzsear 'Harry Potter' --item 20
+$ amzsear 'Harry Potter' -s B00728DYLA
 ```
-This example will display the item at index 20 of page 1 (as page 1 is the default). If the index could not be found on page 1 an empty result will appear.
+This example will display the first result (index 0) or the result with ASIN B00728DYLA. The `-s` flag accepts both numeric index (0-based) and ASIN.
 
 ###### Example 3
 ```
@@ -94,29 +68,25 @@ Example 3 will display all results from the `Harry Potter` searching the Spanish
 
 ###### Example 4
 ```
-$ amzsear 'Harry Potter' -d
+$ amzsear 'Harry Potter' -b
 
 	OR
-    
-$ amzsear 'Harry Potter' --dont-open
+
+$ amzsear 'Harry Potter' --browser
 ```
-This example will produce the same output as it would without the `-d` option, however the page will not be opened in the default browser.
+This example will display the search results and open the product pages in the default browser. By default, the browser is not opened.
 
 ###### Example 5
 ```
-$ amzsear 'Harry Potter' -o csv > harry_amzsear.csv
-
-	OR
-    
-$ amzsear 'Harry Potter' --output csv > harry_amzsear.csv
+$ amzsear 'Harry Potter' -p 2 -s B00728DYLA -j
 ```
-In this example a csv of all products from the first page of search results is produced and then piped into a csv called `harry_amzsear.csv`.
+In this example a JSON object of the result with ASIN B00728DYLA on page 2 is displayed.
 
 ###### Example 6
 ```
-$ amzsear 'Harry Potter' -p 2 -i 35 --output json
+$ amzsear -a B00006IFHD
 ```
-In this final example a JSON object of the item at index 35 on page 2 is displayed.
+This example fetches detailed product information directly by ASIN, bypassing search. Returns brand, title, specs, bullet points, and review statistics.
 
 
 
