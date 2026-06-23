@@ -152,3 +152,29 @@ A more in depth understanding of the latest features of the CLI can be explored 
 * [MasLinux](http://maslinux.es/buscar-productos-de-amazon-desde-la-linea-de-comandos/)
 
 This library was designed to facilitate the use of amazon search on the command line whilst also providing a utility to easily scrape basic product information from Amazon (for those without access to Amazon's Product API). The developer does, however, append an Amazon Affiliate Tag in order to track usage of this software and to monetize this and other publicly accessible projects. We are a participant in the Amazon Services LLC Associates Program, an affiliate advertising program designed to provide a means for us to earn fees by linking to Amazon.com and affiliated sites.
+
+### DE / UK Focus (Current Maintenance)
+
+This fork/PR focuses on keeping scraping working for **Amazon.de** (default) and **Amazon.co.uk** (fallback).
+
+Example:
+```python
+from amzsear import AmzSear
+
+# DE (default)
+results = AmzSear("Logitech MX Master 3S", region="DE")
+
+# Exclude sponsored results + get clean prices
+results = AmzSear("Logitech MX Master 3S", region="DE", exclude_sponsored=True)
+for idx, prod in results.items()[:3]:
+    print(prod.title[:60], prod.get_main_price(), prod.get_currency_hint())
+```
+
+New in this update:
+- Modern CSS selectors for current Amazon search pages
+- Correct handling of European price formats (80,66 €)
+- Regional URL normalization
+- `is_sponsored` flag + `exclude_sponsored` option
+- `get_main_price()` and `get_currency_hint()` helpers
+
+See the PR for full details: https://github.com/asherAgs/amzSear/pull/38

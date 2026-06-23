@@ -30,6 +30,23 @@ class AmzRating(AmzBase):
     ratings_count_text = None
     _all_attrs = ['ratings_text', 'ratings_count_text']
 
+    # Modern selectors for DE/UK Amazon (in priority order)
+    RATING_TEXT_SELECTORS = [
+        "span.a-icon-alt",
+        "i.a-icon-star span",
+        "i.a-icon-star-small span.a-icon-alt",
+        'span[aria-label*="Sternen"]',
+        'span[aria-label*="stars"]',
+        'span[aria-label*="out of"]',
+        'i[class*="star"]',
+    ]
+    RATING_COUNT_SELECTORS = [
+        'a[href*="customerReviews"]',
+        'a[href*="reviews"]',
+        '[aria-label*="Bewertungen"]',
+        '[aria-label*="reviews"]',
+    ]
+
     """
         Constructor takes an lxml Element and extracts (if possible)
           the first ratings text and ratings count text
@@ -62,15 +79,7 @@ class AmzRating(AmzBase):
         # Modern selectors for current Amazon DE/UK pages (fallbacks to old)
         ratings_text = ""
         ratings_count_text = ""
-        for sel in [
-            "span.a-icon-alt",
-            "i.a-icon-star span",
-            "i.a-icon-star-small span.a-icon-alt",
-            'span[aria-label*="Sternen"]',
-            'span[aria-label*="stars"]',
-            'span[aria-label*="out of"]',
-            'i[class*="star"]',
-        ]:
+        for sel in AmzRating.RATING_TEXT_SELECTORS:
             els = root.cssselect(sel)
             if els:
                 txt = (els[0].text_content() or els[0].get("aria-label", "")).strip()
@@ -78,12 +87,7 @@ class AmzRating(AmzBase):
                     ratings_text = txt
                     break
 
-        for sel in [
-            'a[href*="customerReviews"]',
-            'a[href*="reviews"]',
-            '[aria-label*="Bewertungen"]',
-            '[aria-label*="reviews"]',
-        ]:
+        for sel in AmzRating.RATING_COUNT_SELECTORS:
             els = root.cssselect(sel)
             if els:
                 ratings_count_text = els[0].text_content().strip()

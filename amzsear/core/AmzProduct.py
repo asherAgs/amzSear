@@ -39,11 +39,13 @@ class AmzProduct(AmzBase):
     prices = None
     extra_attributes = None 
     subtext = None
+    is_sponsored = False
 
     _all_attrs = ['title','product_url','image_url','rating','prices',
-        'extra_attributes', 'subtext']
+        'extra_attributes', 'subtext', 'is_sponsored']
 
-    def __init__(self, html_element=None):
+    def __init__(self, html_element=None, region=None):
+        self._region = region or 'US'
         if html_element != None:
             html_dict = self._get_from_html(html_element)
             for k,v in html_dict.items():
@@ -68,24 +70,43 @@ class AmzProduct(AmzBase):
             title = title_els[0].text_content().strip()
         d['title'] = title
 
-        # Product URL - find best link (prefer /dp/)
+        
+        # Product URL - robust extraction + region normalization (DE/UK focus)
         product_url = ""
-        link_els = root.cssselect("a[href*=\"/dp/\"]") or root.cssselect("h2 a") or root.cssselect("a[href]")
-        for le in link_els:
-            h = le.get("href", "")
-            if h:
-                if h.startswith("/"):
+        # Prefer direct /dp/ links
+        for sel in ['a[href*="/dp/"]', 'h2 a', 'a[href]']:
+            for le in root.cssselect(sel):
+                h = le.get("href", "")
+                if h and ("/dp/" in h or h.startswith("/")):
                     product_url = h
                     break
-                elif "amazon" in h.lower() or "/dp/" in h:
-                    product_url = h
-                    break
+            if product_url:
+                break
+
+        sponsored_markers = ['sspa/click', 'slredirect', 'sponsored']
+        is_sponsored = any(m in (product_url or '').lower() for m in sponsored_markers)
+        d['is_sponsored'] = is_sponsored
+
+        region = getattr(self, '_region', 'US')
         if product_url:
-            d['product_url'] = build_url(product_url)
+            if product_url.startswith('/'):
+                d['product_url'] = build_url(product_url, region=region)
+            elif 'amazon' in product_url.lower():
+                try:
+                    from urllib.parse import urlparse
+                    parsed = urlparse(product_url)
+                    path = parsed.path
+                    if '/dp/' in path:
+                        d['product_url'] = build_url(path, region=region)
+                    else:
+                        d['product_url'] = product_url
+                except Exception:
+                    d['product_url'] = product_url
+            else:
+                d['product_url'] = product_url
         else:
             d['product_url'] = ""
-
-        # Image
+# Image
         img_els = root.cssselect("img.s-image") or root.cssselect("img[src]")
         if img_els:
             d['image_url'] = img_els[0].get("src")
@@ -190,6 +211,23 @@ class AmzProduct(AmzBase):
 
         return sorted(prices)
         
+
+    def get_main_price(self):
+        """Return the primary/current price as float, or None."""
+        prices = self.get_prices()
+        return prices[0] if prices else None
+
+    def get_currency_hint(self):
+        """Crude currency detection from price text."""
+        p = str(self.prices or {})
+        if '€' in p:
+            return 'EUR'
+        if '£' in p:
+            return 'GBP'
+        if '$' in p:
+            return 'USD'
+        return None
+
     def get_asin(self):
         if not self.product_url:
             return None
