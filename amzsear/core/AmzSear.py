@@ -81,8 +81,10 @@ class AmzSear(object):
         if html_element != None:
             html_element = get_iter(html_element)
             for html_el in html_element:
-                products = html_el.cssselect('li[id*="result_"]')
-                products = [x for x in products if x.cssselect('h2')]
+                                # Modern container selectors for Amazon search results (DE/UK)
+                products = html_el.cssselect('[data-component-type="s-search-result"]') or html_el.cssselect('div[data-asin]') or html_el.cssselect('.s-result-item')
+                # Filter those that have a title-ish element
+                products = [x for x in products if x.cssselect("h2") or x.cssselect("span.a-text-normal") or x.cssselect("img.s-image")]
                 products = [AmzProduct(elem) for elem in products]
         if products != None:
             products = get_iter(products)

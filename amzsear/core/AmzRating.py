@@ -59,10 +59,49 @@ class AmzRating(AmzBase):
     """
     @capture_exception(IndexError, ('',''))
     def _get_from_html(self, root):
-        ratings_text = root.cssselect('i[class*="star"]')[0].text_content()
-        ratings_count_text = root.cssselect('a[href*="customerReviews"]')[0].text_content()
+        # Modern selectors for current Amazon DE/UK pages (fallbacks to old)
+        ratings_text = ""
+        ratings_count_text = ""
+        for sel in [
+            "span.a-icon-alt",
+            "i.a-icon-star span",
+            "i.a-icon-star-small span.a-icon-alt",
+            'span[aria-label*="Sternen"]',
+            'span[aria-label*="stars"]',
+            'span[aria-label*="out of"]',
+            'i[class*="star"]',
+        ]:
+            els = root.cssselect(sel)
+            if els:
+                txt = (els[0].text_content() or els[0].get("aria-label", "")).strip()
+                if txt:
+                    ratings_text = txt
+                    break
 
-        return (ratings_text,ratings_count_text)
+        for sel in [
+            'a[href*="customerReviews"]',
+            'a[href*="reviews"]',
+            '[aria-label*="Bewertungen"]',
+            '[aria-label*="reviews"]',
+        ]:
+            els = root.cssselect(sel)
+            if els:
+                ratings_count_text = els[0].text_content().strip()
+                break
+
+        if not ratings_text:
+            # last resort old
+            try:
+                ratings_text = root.cssselect('i[class*="star"]')[0].text_content()
+            except:
+                pass
+        if not ratings_count_text:
+            try:
+                ratings_count_text = root.cssselect('a[href*="customerReviews"]')[0].text_content()
+            except:
+                pass
+
+        return (ratings_text, ratings_count_text)
 
     """
         Private method - extracts any numbers from some text.

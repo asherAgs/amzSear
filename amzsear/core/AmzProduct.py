@@ -61,41 +61,86 @@ class AmzProduct(AmzBase):
     def _get_from_html(self, root):
         d = {}
 
-        title_root = [x for x in root.cssselect('a') if len(x.cssselect('h2')) > 0][0]
-        d['title'] = ''.join([x.text_content() for x in title_root.cssselect('h2')])
-        d['product_url'] = build_url(title_root.get('href'))
-        for elem in title_root.getparent().getparent().cssselect('div[class="a-row a-spacing-none"]'):
-            temp_subtext = ''.join([x.text_content() for x in elem.cssselect('span[class*="a-size-small"]')])
-            if len(temp_subtext) > 0:
-                d['subtext'] = d.get('subtext',[]) + [temp_subtext]
+        # Modern extraction for current Amazon search pages (DE/UK primarily)
+        title = ""
+        title_els = root.cssselect("h2 span") or root.cssselect("h2 a span") or root.cssselect("span.a-text-normal")
+        if title_els:
+            title = title_els[0].text_content().strip()
+        d['title'] = title
 
+        # Product URL - find best link (prefer /dp/)
+        product_url = ""
+        link_els = root.cssselect("a[href*=\"/dp/\"]") or root.cssselect("h2 a") or root.cssselect("a[href]")
+        for le in link_els:
+            h = le.get("href", "")
+            if h:
+                if h.startswith("/"):
+                    product_url = h
+                    break
+                elif "amazon" in h.lower() or "/dp/" in h:
+                    product_url = h
+                    break
+        if product_url:
+            d['product_url'] = build_url(product_url)
+        else:
+            d['product_url'] = ""
 
-        d['image_url'] = root.cssselect('img[src]')[0].get('src')
+        # Image
+        img_els = root.cssselect("img.s-image") or root.cssselect("img[src]")
+        if img_els:
+            d['image_url'] = img_els[0].get("src")
+        else:
+            try:
+                d['image_url'] = root.cssselect('img[src]')[0].get('src')
+            except:
+                d['image_url'] = None
+
         d['rating'] = AmzRating(root) or None
 
+        # Prices - modern .a-price .a-offscreen is best (full formatted price)
         d['prices'] = {}
-        price_names = root.cssselect('h3[data-attribute]')
-        price_text = root.cssselect('span[class^="a"]')
-        price_text = filter(lambda x: re.match('^[^a-z\-]+$',str(x.text)) and
-            re.search('[\.\,]',str(x.text)) and re.search('\d',str(x.text)), price_text)
+        price_els = root.cssselect("span.a-price .a-offscreen") or root.cssselect("span.a-price")
+        if price_els:
+            price_str = price_els[0].text_content().strip().replace("\xa0", " ")
+            d['prices']["current"] = price_str
+            for i, el in enumerate(price_els[:3]):
+                key = "price" + str(i) if i > 0 else "current"
+                d['prices'][key] = el.text_content().strip().replace("\xa0", " ")
+        else:
+            # old fallback (rare)
+            price_names = root.cssselect('h3[data-attribute]')
+            price_text = root.cssselect('span[class^="a"]')
+            price_text = [x for x in price_text if re.match('^[^a-z\\-]+$',str(x.text)) and re.search('[\\.\\,]',str(x.text)) and re.search('\\d',str(x.text))]
+            for i, el in enumerate(price_text[:5]):
+                if i >= len(price_names):
+                    price_key = str(len(d['prices']))
+                else:
+                    price_key = price_names[i].text or str(i)
+                d['prices'][price_key] = el.text
 
-        for i, el in enumerate(price_text):
-            if i >= len(price_names):
-                price_key = str(len(d['prices'])) # defaults to a number if no name for price type
+        # subtext rough
+        subtext_els = root.cssselect(".a-size-base-plus") or root.cssselect("span.a-size-small")
+        if subtext_els:
+            subs = []
+            for el in subtext_els[:2]:
+                t = el.text_content().strip()
+                if t and len(t) > 3 and (not title or t != title[:len(t)]):
+                    subs.append(t)
+            if subs:
+                d['subtext'] = subs
+
+        d['extra_attributes'] = {}
+
+        d['_index'] = root.get('data-index') or (root.get('id','').split('_')[-1] if root.get('id') else "")
+
+        # clean
+        cleaned = {}
+        for k, v in d.items():
+            if isinstance(v, str):
+                cleaned[k] = v.strip()
             else:
-                price_key = price_names[i].text
-            d['prices'][price_key] = el.text
-
-        extras = root.cssselect('div[class="a-fixed-left-grid-inner"] > div > span')
-        extras = [re.sub('\s+',' ', x.text_content().strip()) for x in extras]
-        d['extra_attributes'] = dict(list(zip(extras,extras[1:]))[::2])
-
-        # _index is not used explicitly in _all_attrs but can be referenced elsewhere
-        d['_index'] = root.get('id','').split('_')[-1]
-
-        # clean up before returning
-        return dict(map(lambda k: (k, d[k].strip() if isinstance(d[k],str) else d[k]), d)) 
-
+                cleaned[k] = v
+        return cleaned
 
     """
         Gets a list of floats from the dictionary of price text. A key can be passed
@@ -122,14 +167,34 @@ class AmzProduct(AmzBase):
         for k in keys:
             if k not in self.prices:
                 raise KeyError(k)
-            prices += [re.sub(',','',x) for x in re.findall('[\d.,]+', self.prices[k])]
+            price_str = self.prices[k]
+            # Handle EU format: 80,66 €  -> use . for decimal; also strip currency and spaces
+            # Remove currency symbols and non-numeric except . ,
+            cleaned = re.sub(r'[^\d,.\s]', '', price_str).strip()
+            # If comma is used as decimal (common in DE/UK prices sometimes), normalize
+            # Simple heuristic: if there's a comma and no dot, or comma after last dot? Treat last comma/dot as decimal
+            if ',' in cleaned and '.' not in cleaned:
+                cleaned = cleaned.replace(',', '.')
+            elif ',' in cleaned and '.' in cleaned:
+                # assume . is thousand, , is decimal e.g. 1.234,56 -> 1234.56
+                cleaned = cleaned.replace('.', '').replace(',', '.')
+            else:
+                cleaned = cleaned.replace(',', '')
+            # extract numbers
+            matches = re.findall(r'[\d.]+', cleaned)
+            for m in matches:
+                try:
+                    prices.append(float(m))
+                except:
+                    pass
 
-        return sorted(map(float,prices))
+        return sorted(prices)
         
     def get_asin(self):
-        result = re.search('(?:/|%2F)dp(?:/|%2F)(B\d[0-9A-Z]{8})', self.product_url)
+        if not self.product_url:
+            return None
+        result = re.search('(?:/|%2F)dp(?:/|%2F)(B[0-9A-Z]{9})', self.product_url)
         if result is not None:
             result = result.group(1)
         return result
-
 
