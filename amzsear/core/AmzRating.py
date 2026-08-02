@@ -124,7 +124,26 @@ class AmzRating(AmzBase):
         if data == None:
             data = self.ratings_text
 
-        return [float(re.sub('[^\d.]','',x)) for x in re.findall('[\d.,-]+',data)]
+        # EU-aware: "4,3 von 5 Sternen" → [4.3, 5.0] (not 43)
+        out = []
+        for x in re.findall(r'[\d.,-]+', data or ''):
+            cleaned = x.strip()
+            if not cleaned:
+                continue
+            if ',' in cleaned and '.' not in cleaned:
+                cleaned = cleaned.replace(',', '.')
+            elif ',' in cleaned and '.' in cleaned:
+                # 1.234,5 style
+                cleaned = cleaned.replace('.', '').replace(',', '.')
+            else:
+                cleaned = cleaned.replace(',', '')
+            cleaned = re.sub(r'[^\d.]', '', cleaned)
+            if cleaned:
+                try:
+                    out.append(float(cleaned))
+                except ValueError:
+                    pass
+        return out
 
     """
         Gets a percentage value of the rating - 0% being a 0/5 star rating and
