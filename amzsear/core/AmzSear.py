@@ -57,7 +57,7 @@ class AmzSear(object):
         The same is true for url, html, html_elements and products.
 
     """
-    def __init__(self, query=None, page=1, region=DEFAULT_REGION, url=None, html=None, html_element=None, products=None):
+    def __init__(self, query=None, page=1, region=DEFAULT_REGION, url=None, html=None, html_element=None, products=None, exclude_sponsored=False):
         def get_iter(it):
             if not hasattr(it, '__iter__') or isinstance(it,str):
                 return [it]
@@ -81,12 +81,16 @@ class AmzSear(object):
         if html_element != None:
             html_element = get_iter(html_element)
             for html_el in html_element:
-                products = html_el.cssselect('li[id*="result_"]')
-                products = [x for x in products if x.cssselect('h2')]
-                products = [AmzProduct(elem) for elem in products]
+                # Modern container selectors for Amazon search results (DE/UK)
+                products = html_el.cssselect('[data-component-type="s-search-result"]') or html_el.cssselect('div[data-asin]') or html_el.cssselect('.s-result-item')
+                # Filter those that have a title-ish element
+                products = [x for x in products if x.cssselect("h2") or x.cssselect("span.a-text-normal") or x.cssselect("img.s-image")]
+                products = [AmzProduct(elem, region=region) for elem in products]
         if products != None:
             products = get_iter(products)
             products = [prod for prod in products if prod.is_valid()]
+            if exclude_sponsored:
+                products = [p for p in products if not getattr(p, 'is_sponsored', False)]
             self._products += products
             self._indexes += [prod._index for prod in products]
 

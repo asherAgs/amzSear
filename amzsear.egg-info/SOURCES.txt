@@ -1,3 +1,4 @@
+LICENSE.txt
 MANIFEST.in
 README.md
 requirements.txt
@@ -8,6 +9,7 @@ amzsear.egg-info/PKG-INFO
 amzsear.egg-info/SOURCES.txt
 amzsear.egg-info/dependency_links.txt
 amzsear.egg-info/entry_points.txt
+amzsear.egg-info/requires.txt
 amzsear.egg-info/top_level.txt
 amzsear/cli/__init__.py
 amzsear/cli/cli.py
@@ -17,3 +19,9 @@ amzsear/core/AmzRating.py
 amzsear/core/AmzSear.py
 amzsear/core/__init__.py
 amzsear/core/consts.py
+amzsear/core/__pycache__/AmzBase.cpython-311.pyc
+amzsear/core/__pycache__/AmzProduct.cpython-311.pyc
+amzsear/core/__pycache__/AmzRating.cpython-311.pyc
+amzsear/core/__pycache__/AmzSear.cpython-311.pyc
+amzsear/core/__pycache__/__init__.cpython-311.pyc
+amzsear/core/__pycache__/consts.cpython-311.pyc

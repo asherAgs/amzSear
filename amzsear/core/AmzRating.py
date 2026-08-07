@@ -30,6 +30,23 @@ class AmzRating(AmzBase):
     ratings_count_text = None
     _all_attrs = ['ratings_text', 'ratings_count_text']
 
+    # Modern selectors for DE/UK Amazon (in priority order)
+    RATING_TEXT_SELECTORS = [
+        "span.a-icon-alt",
+        "i.a-icon-star span",
+        "i.a-icon-star-small span.a-icon-alt",
+        'span[aria-label*="Sternen"]',
+        'span[aria-label*="stars"]',
+        'span[aria-label*="out of"]',
+        'i[class*="star"]',
+    ]
+    RATING_COUNT_SELECTORS = [
+        'a[href*="customerReviews"]',
+        'a[href*="reviews"]',
+        '[aria-label*="Bewertungen"]',
+        '[aria-label*="reviews"]',
+    ]
+
     """
         Constructor takes an lxml Element and extracts (if possible)
           the first ratings text and ratings count text
@@ -59,10 +76,36 @@ class AmzRating(AmzBase):
     """
     @capture_exception(IndexError, ('',''))
     def _get_from_html(self, root):
-        ratings_text = root.cssselect('i[class*="star"]')[0].text_content()
-        ratings_count_text = root.cssselect('a[href*="customerReviews"]')[0].text_content()
+        # Modern selectors for current Amazon DE/UK pages (fallbacks to old)
+        ratings_text = ""
+        ratings_count_text = ""
+        for sel in AmzRating.RATING_TEXT_SELECTORS:
+            els = root.cssselect(sel)
+            if els:
+                txt = (els[0].text_content() or els[0].get("aria-label", "")).strip()
+                if txt:
+                    ratings_text = txt
+                    break
 
-        return (ratings_text,ratings_count_text)
+        for sel in AmzRating.RATING_COUNT_SELECTORS:
+            els = root.cssselect(sel)
+            if els:
+                ratings_count_text = els[0].text_content().strip()
+                break
+
+        if not ratings_text:
+            # last resort old
+            try:
+                ratings_text = root.cssselect('i[class*="star"]')[0].text_content()
+            except:
+                pass
+        if not ratings_count_text:
+            try:
+                ratings_count_text = root.cssselect('a[href*="customerReviews"]')[0].text_content()
+            except:
+                pass
+
+        return (ratings_text, ratings_count_text)
 
     """
         Private method - extracts any numbers from some text.
@@ -81,7 +124,26 @@ class AmzRating(AmzBase):
         if data == None:
             data = self.ratings_text
 
-        return [float(re.sub('[^\d.]','',x)) for x in re.findall('[\d.,-]+',data)]
+        # EU-aware: "4,3 von 5 Sternen" → [4.3, 5.0] (not 43)
+        out = []
+        for x in re.findall(r'[\d.,-]+', data or ''):
+            cleaned = x.strip()
+            if not cleaned:
+                continue
+            if ',' in cleaned and '.' not in cleaned:
+                cleaned = cleaned.replace(',', '.')
+            elif ',' in cleaned and '.' in cleaned:
+                # 1.234,5 style
+                cleaned = cleaned.replace('.', '').replace(',', '.')
+            else:
+                cleaned = cleaned.replace(',', '')
+            cleaned = re.sub(r'[^\d.]', '', cleaned)
+            if cleaned:
+                try:
+                    out.append(float(cleaned))
+                except ValueError:
+                    pass
+        return out
 
     """
         Gets a percentage value of the rating - 0% being a 0/5 star rating and
